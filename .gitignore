@@ -9,3 +9,6 @@ __pycache__/
 .env
 .env.local
 .claude/settings.local.json
+
+# Personal working notes for this repo — never commit
+CLAUDE.md
