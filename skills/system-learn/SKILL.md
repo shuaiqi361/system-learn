@@ -1,8 +1,8 @@
 ---
 name: system-learn
-description: Generate a deep, interview-grade learning package on any technical topic — and optionally run a mock interview. Triggers on "/system-learn <topic>" or phrases like "systematically learn X", "deep dive on X", "prepare for an interview on X", "study guide for X", "teach me X end-to-end". Mock-interview mode triggers on "quiz me on X", "mock interview me on X", "test me on X" — interactive live grading by default; non-interactive Q&A-append variant available. Works for any technical topic where the user wants interview-depth understanding, not a shallow overview — software, hardware, systems, ML, infra, security, networking, databases, distributed systems, language design, kernel/driver internals, agentic systems, DSA, system design, GPU/NPU programming, compilers, OS internals, crypto. Output is a 9-file learning package; choose code language by topic (systems → C/C++; ML/agentic → Python; otherwise idiomatic for the topic).
+description: Generate a deep, interview-grade learning package on any technical topic — and optionally run a mock interview. Triggers on "/system-learn <topic>" or phrases like "systematically learn X", "deep dive on X", "prepare for an interview on X", "study guide for X", "teach me X end-to-end". Mock-interview mode triggers on "quiz me on X", "mock interview me on X", "test me on X" — interactive live grading by default; non-interactive Q&A-append variant available. Works for any technical topic where the user wants interview-depth understanding, not a shallow overview — software, hardware, systems, ML, infra, security, networking, databases, distributed systems, language design, kernel/driver internals, agentic systems, DSA, system design, GPU/NPU programming, compilers, OS internals, crypto — and non-software technical domains where the depth-vs-breadth trade-off matters (e.g. control theory, RF, semiconductor design). Output is a 9-file learning package; choose code language by topic (systems → C/C++; ML/agentic → Python; otherwise idiomatic for the topic; non-code topics use the canonical artifact instead).
 license: MIT
-version: 1.0.0
+version: 1.1.0
 allowed-tools:
   - Task
   - Read
@@ -35,6 +35,8 @@ These principles aren't a separate step. The per-file spec in `references/file-t
 
 ## Code language selection
 
+These are starting examples for software/systems topics — not exhaustive. If your topic doesn't fit a row (mathematical theory, RF engineering, control theory, hardware design, biochemistry, semiconductor process), the "code" slot becomes whatever artifact real practitioners use to express the topic — a derivation, a schematic, a simulation script, a measurement procedure, a protocol exchange. The principle holds: show the topic in the form the topic actually lives in.
+
 Choose by topic class — the package's code should match what real practitioners use:
 
 | Topic class | Code language |
@@ -45,23 +47,32 @@ Choose by topic class — the package's code should match what real practitioner
 | Web / frontend / browser internals | **TypeScript / JavaScript** |
 | Security / protocols / crypto | **C / C++** (or Rust if the canonical impl is in Rust) |
 | Distributed systems / databases / storage | **C / C++ / Go / Rust** — match the canonical implementation cited in 03-internals |
+| Topics without canonical code (math/theory/hardware/process science/control/RF) | The canonical artifact — derivation, diagram, schematic, simulation, datasheet excerpt, lab procedure |
 
 If the user explicitly specifies a language, follow that. The principle: the snippet teaches the topic in the language the topic actually lives in.
 
 ## Mode 1 — Package generation
 
-The default workflow runs as **lead + 2 producers + 1 QC**. See `references/orchestration.md` for full prompts. Lanes: Producer A is the *First-Principles Teacher* (files 00, 01, 02, 06, 07 — overview, prerequisites, fundamentals, interview questions, pitfalls). Producer B is the *Real-World Implementer* (files 03, 04, 05, 08 — internals, practical issues, code examples, extended topics). QC verifies Pareto-map alignment, exactly-10 interview questions, code-language correctness, and internals depth (calibrated against `references/depth-examples.md`).
+The default workflow runs as **lead + 2 producers + 1 QC**. See `references/orchestration.md` for full prompts. Lanes: Producer A is the *First-Principles Teacher* (files 00, 01, 02, 06, 07 — overview, prerequisites, fundamentals, interview questions, pitfalls). Producer B is the *Real-World Implementer* (files 03, 04, 05, 08 — internals, practical issues, code examples, extended topics). QC verifies Pareto-map alignment, **concept-map adjacency propagation into 01 and 08**, exactly-10 interview questions, code-language correctness, and internals depth (calibrated against `references/depth-examples.md`).
 
 ### Steps
 
-1. **Scope the topic** (lead, 15 sec). Ask only if genuinely ambiguous (e.g. "GPU programming" → CUDA? OpenCL? SIMT in general? NPU?). Default audience: mid-level SWE; depth target: "could the reader answer a staff-level *how does this actually work inside the driver/kernel/runtime?* question after reading this?". Adapt if the user signals different level.
-2. **Decide on web search** (lead). Search when the topic is fast-moving (recent LLM internals, agentic frameworks, MCP, recent driver internals, vendor specifics) or when citing real open-source implementation requires confirming current code structure. Skip for classic CS / language features / fundamentals — training knowledge is enough.
-3. **Build the Pareto map** (lead, before any file writing). Identify the vital 20% as four buckets — vital / important / niche / deprecated. Tell the user the map briefly:
-   > *"Before I write the package — here's what I think is the vital 20% for [topic]: [3 bullets]. I'll weight the package toward these and briefly cover [supporting items]. I'll flag [deprecated item] as outdated. Sound right, or want to reshape priorities?"*
-   Wait one turn for adjustment, then proceed. **This is the highest-leverage step in the whole skill** — it prevents 40-page packages that cover everything equally.
+1. **Scope the topic** (lead, 15 sec). Ask only if genuinely ambiguous (e.g. "GPU programming" → CUDA? OpenCL? SIMT in general? NPU?). Default audience: mid-level practitioner in the topic's domain (mid-level SWE for software topics; equivalent role for non-software domains). Depth target: *"could the reader answer a staff-level 'how does this actually work inside the driver/kernel/runtime/system?' question after reading this?"*. Adapt if the user signals different level.
+2. **Build & confirm the Concept Map** (lead, before the Pareto map). Expand the user's prompt into a richer concept map: 10–25 keywords, sub-concepts, named techniques, and adjacent topics that anyone genuinely fluent in this area would know — *including things the user did not name but probably needs*. For fast-moving fields (recent LLM internals, agentic frameworks, MCP, recent driver internals, vendor specifics, anything where training knowledge may be stale), web-search to broaden coverage and capture recent developments; skip search for classic / fundamentals where training knowledge suffices. Then show the user:
+
+   > *"Before I weight what's vital, here's the concept landscape I see for [topic]:*
+   > *— Direct sub-concepts you named or implied: A, B, C*
+   > *— Adjacent / underlying topics you may also need: X, Y, Z*
+   > *— Recent / emerging (last ~12 mo, if applicable): P, Q*
+   > *Anything to add, drop, or rebalance?"*
+
+   Wait one turn. The confirmed concept map becomes the input to the Pareto map step *and* travels to the producers — so the package's prerequisites, internals, and extended-topics files weave in adjacent knowledge the user didn't realize they needed. **This is the new highest-leverage discovery moment in the skill — it's how the package surfaces what the user didn't know they had to learn.**
+3. **Build the Pareto map** (lead, before any file writing). Identify the vital 20% **from the confirmed concept map** — four buckets: vital / important / niche / deprecated. Tell the user the map briefly:
+   > *"Now weighting the concept map — vital 20% for [topic]: [3 bullets]. I'll weight the package toward these and briefly cover [supporting items]. I'll flag [deprecated item] as outdated. Sound right, or want to reshape priorities?"*
+   Wait one turn for adjustment, then proceed. **This is the second-highest-leverage step** (after the Concept Map) — it prevents 40-page packages that cover everything equally.
 4. **Read the references** before writing. `references/file-templates.md` (per-file spec) is required reading; `references/depth-examples.md` is consulted while writing `03-internals.md`; `references/math-rendering.md` is consulted whenever the package contains equations.
-5. **Dispatch Producer A and Producer B in parallel** (one message, two `Task` calls). Pass the Pareto map, code language, and audience level to both. Producers write their files independently into the package directory.
-6. **Dispatch QC.** QC reads all 9 files, verifies the Pareto map propagates correctly into content weighting, confirms exactly 10 interview questions in `06-interview-questions.md`, confirms code-language correctness, calibrates internals depth against `depth-examples.md`, and produces a Critical / Important / Minor issue list.
+5. **Dispatch Producer A and Producer B in parallel** (one message, two `Task` calls). Pass **the confirmed concept map**, the Pareto map, code language (or non-code artifact type), and audience level to both. Producers write their files independently into the package directory.
+6. **Dispatch QC.** QC reads all 9 files, verifies the Pareto map propagates correctly into content weighting, verifies the concept map's adjacent-topics propagate into `01-prerequisites.md` and `08-extended-topics.md`, confirms exactly 10 interview questions in `06-interview-questions.md`, confirms code-language correctness (or non-code-artifact correctness), calibrates internals depth against `depth-examples.md`, and produces a Critical / Important / Minor issue list.
 7. **Act on QC feedback** (lead). Critical → re-dispatch the relevant producer. Important + Minor → fix in lead's pass.
 8. **Present.** Tell the user the package directory path and the 9 files. Do not dump file contents into chat. Offer the next step: *"When you're ready, say **'mock interview me'** and I'll quiz you using these materials plus harder questions not covered here."*
 
@@ -106,9 +117,10 @@ Two variants. Pick by user phrasing:
 1. **Gather source material.** Look for an existing `<topic-slug>-learning-package/` (current conversation context first, then user's working directory). If nothing found, ask: *"I don't have a package for this topic. Generate one first, or go in cold?"*
 2. **Assemble 6 questions for a focused 30–45 minute session.**
    - **2 anchor questions** from the existing package.
-   - **4 fresh harder questions** not in the package (edge cases, unusual angles, combinations with adjacent topics). For fast-moving topics, web-search "[topic] senior staff interview question" to surface real recent ones.
-   - At least 1 question must ask for code (sketch or write).
-   - At least 1 question must probe internals.
+   - **3 fresh harder questions** not in the package (edge cases, unusual angles, combinations with adjacent topics). For fast-moving topics, web-search "[topic] senior staff interview question" to surface real recent ones.
+   - **1 adjacency probe** — tests whether the user knows a surrounding/foundational concept from the package's concept map (the "Adjacent / underlying" bucket) that they may not have studied. This is how Mode 2 mirrors Mode 1's discovery value: catches the unknown-unknowns *before* a real interviewer does.
+   - At least 1 of the 6 must ask for code (sketch or write) — for code-producing topics; for non-code topics, substitute a derivation, design sketch, or worked procedure.
+   - At least 1 must probe internals.
 3. **Run the session.** Ask one question at a time. Never dump a list. After each answer:
    - Grade on substance (correct?), depth (did they go to internals?), structure (clear?), red flags (would a strong candidate have said that?).
    - Specific feedback. Reference the relevant package section if applicable.
@@ -117,7 +129,7 @@ Two variants. Pick by user phrasing:
 
 ### Non-interactive Q&A append variant
 
-Same question-assembly logic, but instead of a live session: write all 6 questions to `<topic-slug>-learning-package/qa.md` (creating or appending), each with a complete strong-answer sketch + follow-ups + red flags + green-flag phrasing. The user reads it as study material. See `references/qa-template.md` for the exact format.
+Same question-assembly logic — **2 anchor + 3 fresh harder + 1 adjacency probe** — but instead of a live session: write all 6 questions to `<topic-slug>-learning-package/qa.md` (creating or appending), each with a complete strong-answer sketch + follow-ups + red flags + green-flag phrasing. The user reads it as study material. See `references/qa-template.md` for the exact format.
 
 ### Quality bar for interview feedback
 
@@ -129,12 +141,12 @@ Same question-assembly logic, but instead of a live session: write all 6 questio
 
 What separates this skill from a generic "explain X" is **how deep `03-internals.md` goes**. Output that reads like a Wikipedia article is wrong. The bar: a staff engineer reading `03-internals.md` says *"yes, they actually understand how this works"* — not *"this is a decent intro"*.
 
-Calibrate against `references/depth-examples.md` (worked shallow-vs-deep examples for ring buffer, MCP, B+ tree, TCP congestion control, TLS handshake). If your draft doesn't match the level — named implementations, real struct fields, real file paths, named protocols, concrete failure modes — rewrite it.
+Calibrate against `references/depth-examples.md` (six worked shallow-vs-deep examples — ring buffer, MCP, B+ tree, TCP congestion control, TLS handshake, plus PID controller tuning for non-software topics). If your draft doesn't match the level — named implementations, real struct fields, real file paths, named protocols, concrete failure modes (or, for non-code topics, named equations / industrial controllers / standards / failure modes) — rewrite it.
 
 ## References
 
 - `references/file-templates.md` — per-file content spec. **Read in full at the start of Mode 1.**
-- `references/depth-examples.md` — shallow-vs-deep examples across systems and networking. **Consult while writing `03-internals.md`.**
+- `references/depth-examples.md` — six shallow-vs-deep examples spanning systems, protocols, databases, networking, security, and one non-software domain (control engineering — PID tuning). **Consult while writing `03-internals.md`.**
 - `references/orchestration.md` — Producer A / Producer B / QC prompt templates.
 - `references/math-rendering.md` — math delimiter rules for cross-renderer compatibility (when packages contain equations).
 - `references/qa-template.md` — format for Mode 2's non-interactive Q&A-append variant.

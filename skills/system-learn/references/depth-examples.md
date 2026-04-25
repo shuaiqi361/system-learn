@@ -185,15 +185,62 @@ The pattern: **specific struct fields, specific function names, specific file pa
 
 ---
 
+## Example 6: PID controller tuning (control engineering — non-software topic)
+
+This example exists to show that the depth bar generalizes to topics that don't have "source code" in the software-engineering sense. The "named implementation" becomes a named industrial controller; "struct fields" become named tunable parameters; "file paths" become datasheet sections and standard references; the substance — specifics, not generalities — is the same.
+
+### Shallow (reject this)
+
+> A PID controller has three terms — proportional, integral, derivative. You tune the gains (`Kp`, `Ki`, `Kd`) until the system responds well: not too slow, not too oscillatory. Common tuning methods include Ziegler-Nichols and trial-and-error.
+
+### Deep (this is the bar)
+
+> A PID controller in standard ISA form computes `u(t) = Kp · ( e(t) + (1/Ti) ∫e dτ + Td · de/dt )`, where `e = SP − PV` (setpoint minus process variable). Tuning means picking `Kp`, `Ti` (integral time, in seconds or minutes), and `Td` (derivative time). The classic **Ziegler-Nichols closed-loop method** (the *ultimate-gain* method) procedure:
+>
+> 1. With I and D off (`Ti → ∞`, `Td = 0`), increase `Kp` until the closed loop sustains a stable oscillation. Record this `Kp` as `Kp_ult` (ultimate gain) and the period of oscillation as `Pu`.
+> 2. For "classic PID":
+>    - `Kp = 0.6 · Kp_ult`
+>    - `Ti = 0.5 · Pu`
+>    - `Td = 0.125 · Pu`
+>
+> These are starting values, not finals — they're known to be aggressive (Z-N targets ~25% overshoot and decay-quarter-amplitude). For loops where overshoot is unacceptable (boiler temperature, batch reactor) you back off `Kp` ~30-50% and increase `Ti`. Modern variants (Tyreus-Luyben for chemical processes; Åström-Hägglund AMIGO for FOPDT models) target less overshoot.
+>
+> **Integral windup** is the failure mode that bites every real deployment. When the actuator saturates (valve at 100%, motor at max torque), `PV` can't catch `SP`, so the integral term keeps accumulating. When the demand finally drops, the integrator is so wound up the controller stays saturated long after it shouldn't, causing major overshoot. The standard fix is **back-calculation anti-windup**: the integrator update becomes
+>
+> $$ \dot{I} = (K_p / T_i) \cdot e + (1/T_t) \cdot (u_{sat} - u) $$
+>
+> where `u_sat` is the actually-applied (post-saturation) output and `u` is the unclamped controller output. The correction term unwinds the integrator at a rate set by the *tracking time constant* `Tt`. Per Åström and Hägglund (*Advanced PID Control*, 2006, ch. 3), a robust default is `Tt ≈ √(Ti · Td)`. Smaller `Tt` unwinds faster but couples noise into the integrator; larger `Tt` unwinds slowly and risks residual overshoot.
+>
+> **Derivative kick** is a second-order failure that comes from naïve implementation. If you compute `de/dt` directly on `e = SP − PV` and the operator steps the setpoint, `e` jumps instantly, and `de/dt` becomes a huge spike — driving the actuator into a violent transient. The fix is universal in industrial controllers: compute the derivative on `−PV` only (the *derivative-on-measurement* form):
+>
+> $$ u(t) = K_p \cdot e(t) + (K_p / T_i) \int e \, d\tau \;-\; K_p \cdot T_d \cdot \frac{d(PV)}{dt} $$
+>
+> Setpoint changes no longer trigger the derivative term; only actual process changes do.
+>
+> In **Rockwell Studio 5000 / Logix**, the standard process PID is the `PIDE` function block (Process PID Enhanced — `Logix5000 Controllers Process Control and Drives Instructions`, publication 1756-RM006, the `PIDE` instruction reference). Its tunable parameters map directly onto the textbook controller:
+>
+> - `PGain` — proportional gain (dimensionless if `EGain` is left at 1.0).
+> - `IGain` — integral gain in **1/minute** when `TimeMode = 0` (default), or 1/sec when `TimeMode = 1`. Note the inversion: in Logix, `IGain = 1/Ti` directly; doubling `IGain` doubles integral action.
+> - `DGain` — derivative gain in **minutes** (or seconds) — equivalent to `Td`.
+> - `DependIndept` — selects ISA *dependent* form (gains share `PGain`) vs *independent* form (each term has its own gain). Tunings published in textbook Z-N form assume *dependent*; mixing it up is a classic deployment bug.
+> - `PVEProportional` / `PVEDerivative` — boolean flags that route the proportional and derivative terms off `PV` instead of off `e`. The defaults (P-on-error, D-on-PV) prevent derivative kick but leave proportional kick — for setpoint-tracking loops, set `PVEProportional = 1` to suppress proportional kick too (the form sometimes called *I-on-error, PD-on-measurement*).
+> - `CVHLimit` / `CVLLimit` and `WindupHIn` / `WindupLIn` — anti-windup output limits, plus a pair of boolean *external windup status* inputs. The latter is what makes cascade loops safe: the outer loop wires the inner loop's `WindupHOut` / `WindupLOut` (the corresponding *outputs*) into its own `WindupHIn` / `WindupLIn` and freezes its integrator when the inner loop is saturated.
+>
+> The **cascade-loop failure mode** is where all of this comes together. In a typical cascade — temperature outer loop's CV becomes the setpoint of a flow inner loop — if the flow valve saturates wide open, the *inner* PID's anti-windup correctly freezes its integrator, but the *outer* PID has no idea anything is wrong. Its `PV` (temperature) keeps lagging `SP`, so its integrator winds up positive. When the temperature finally catches up and crosses `SP`, the wound-up integrator keeps the outer controller demanding maximum flow long after it should have backed off — temperature overshoots significantly, then has to be pulled back through a long, oscillatory recovery. The fix in `PIDE` is wiring the inner block's `WindupHOut` into the outer block's `WindupHIn`; the outer integrator then freezes whenever the inner is saturated, so it never winds up beyond what the inner loop can actually deliver. Equivalent in Siemens SIMATIC PCS 7 is the `CONT_C` block's `QSP_HLM` (setpoint high-limit reached) status feeding the upstream block's `INT_HOLD`; the principle is the same. A control engineer reading a tuning that doesn't address this for a cascade says *"this won't survive the first batch"*.
+
+**Why it's deep**: Names a real standard form (ISA), a real tuning method (Ziegler-Nichols closed-loop) with the actual formulas, names a real industrial controller (Rockwell `PIDE`) with actual parameter names and unit conventions, names a real reference (Åström & Hägglund for the `Tt` heuristic and Rockwell publication 1756-RM006), names a real failure mode (cascade windup) with the specific mitigation (`WindupHIn` wiring). The "code" of control engineering is the named formula + the named industrial-controller parameter; the depth bar transfers cleanly from CS.
+
+---
+
 ## The pattern
 
-What makes all five "deep" versions work:
+What makes all six "deep" versions work — and how each property generalizes from CS to non-software domains (Example 6):
 
-1. **Named implementation** — amdgpu / MCP Python SDK / PostgreSQL nbtree / Linux tcp_cubic.c / OpenSSL statem. Not "a typical GPU driver" / "an MCP server" / "a B+ tree" / "TCP congestion" / "the TLS handshake". Pick one and go deep.
-2. **Struct field names and sizes** — `amdgpu_ring`, `ItemIdData`, `BTPageOpaqueData`, `tcp_sock` fields. The reader can `grep` for them.
-3. **File paths** — `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c`, `src/mcp/server/session.py`, `src/backend/access/nbtree/`, `net/ipv4/tcp_cubic.c`, `ssl/statem/statem_*.c`.
-4. **Hardware / OS / runtime / network / protocol interactions explicit** — doorbells, MMIO, DMA, WAL, right-links, AEAD, HKDF labels. Not *"the system does X"*.
-5. **Named protocols / algorithms** — Lehman-Yao, JSON-RPC 2.0, MESI, CUBIC, BBR, HKDF, 0-RTT. Protocols and algorithms have names; use them.
-6. **Concrete failure modes in the same breath as the mechanism** — *"here's how split works, and here's what happens on crash"*; *"here's how CUBIC grows, and here's how it interacts badly with bufferbloat"*.
+1. **Named implementation** — amdgpu / MCP Python SDK / PostgreSQL nbtree / Linux `tcp_cubic.c` / OpenSSL `statem` / Rockwell `PIDE`. Not "a typical GPU driver" / "an MCP server" / "a B+ tree" / "TCP congestion" / "the TLS handshake" / "a PID controller". Pick one and go deep. (For non-software topics: a named industrial controller, a named instrument, a named lab procedure, a named standard.)
+2. **Struct field names and sizes** — `amdgpu_ring`, `ItemIdData`, `BTPageOpaqueData`, `tcp_sock` fields. The reader can `grep` for them. (For non-software topics: named tunable parameters with units, named equation terms, named IC pin numbers, named reagents and concentrations.)
+3. **File paths** — `drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c`, `src/mcp/server/session.py`, `src/backend/access/nbtree/`, `net/ipv4/tcp_cubic.c`, `ssl/statem/statem_*.c`. (For non-software topics: datasheet section / publication number / RFC number / ASTM standard ID / chapter in a canonical reference like Åström & Hägglund.)
+4. **Hardware / OS / runtime / network / protocol / physical interactions explicit** — doorbells, MMIO, DMA, WAL, right-links, AEAD, HKDF labels, actuator saturation, sensor sampling, integrator anti-windup. Not *"the system does X"*.
+5. **Named protocols / algorithms / methods** — Lehman-Yao, JSON-RPC 2.0, MESI, CUBIC, BBR, HKDF, 0-RTT, Ziegler-Nichols, Åström-Hägglund AMIGO. Protocols, algorithms, and named methods have names; use them.
+6. **Concrete failure modes in the same breath as the mechanism** — *"here's how split works, and here's what happens on crash"*; *"here's how CUBIC grows, and here's how it interacts badly with bufferbloat"*; *"here's how the integrator works, and here's how cascade windup destroys the loop without `WindupHIn` wiring"*.
 
-If your draft of `03-internals.md` doesn't have these six properties, rewrite it.
+If your draft of `03-internals.md` doesn't have these six properties (in the form appropriate for your topic — code citations for software, equation/parameter/standard citations for non-software), rewrite it.

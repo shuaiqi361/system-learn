@@ -2,7 +2,7 @@
 
 This reference tells you **what to put in each file** and **how deep to go**. Read it before generating a package.
 
-Every file targets a mid-level-to-senior SWE audience. **Code language follows the topic-class rubric in SKILL.md** — C/C++ for systems, Python for ML/agentic, etc.
+Every file targets a mid-level-to-senior **practitioner in the topic's domain** (mid-level SWE for software topics; equivalent role — control engineer, RF engineer, applied mathematician, etc. — for non-software domains). **When the topic produces code**, the language follows the topic-class rubric in SKILL.md (C/C++ for systems, Python for ML/agentic, etc.). **When the topic doesn't produce canonical code**, see the per-file notes below for the equivalent artifact.
 
 ---
 
@@ -43,8 +43,9 @@ Length: 1–2 pages. The Pareto map may push it past 1 page; don't skimp.
 1. **Assumed knowledge** — bulleted list. Be specific: not *"C++"* but *"C++ move semantics, `std::atomic`, memory_order enum values"*; not *"Python"* but *"Python asyncio, contextvars, the `__aenter__/__aexit__` protocol"*.
 2. **Brush-up refreshers** — for prereqs that are easy to forget, give a 2–4 sentence refresher. E.g. for a ring buffer: a 4-sentence refresher on memory ordering (relaxed/acquire/release/seq_cst).
 3. **If you're missing prereq X, study this first** — pointers to other topics the reader should do first if they lack background.
+4. **Surprising / non-obvious prereqs** — items pulled from the concept map's "Adjacent / underlying topics" bucket that a typical learner *would not realize* they need. Call them out explicitly with one sentence on *why* they bite. Examples: for "rust async" → ownership through `Pin/Unpin`, drop semantics during `await`, cancellation safety; for "PID controller tuning" → actuator saturation behaviour, sensor noise filtering, sample-rate aliasing. These are the *"I didn't know I had to learn that"* items — the discovery payload of the package.
 
-Length: ~1 page. Do not pad. If there are genuinely few prereqs, the file is short.
+Length: ~1 page. Do not pad. If there are genuinely few prereqs, the file is short. Section 4 is only as long as the concept-map adjacency demands — but it must exist if the concept map listed any adjacent items.
 
 ---
 
@@ -75,9 +76,11 @@ Length: 2–4 pages.
 
 Length: 4–8 pages. This file should be the longest.
 
-**Red flag check before finishing**: If a staff engineer who works on this system would read it and say *"yeah, that's basically how it works"* — good. If they'd say *"this is a decent intro"* — go deeper.
+**Red flag check before finishing**: If a staff engineer (or domain-expert practitioner) who works on this system would read it and say *"yeah, that's basically how it works"* — good. If they'd say *"this is a decent intro"* — go deeper.
 
-See `depth-examples.md` for shallow-vs-deep examples across CS topics, networking, and security.
+**For topics without source code** (mathematical theory, hardware design, RF, control systems, semiconductor process, biochemistry, etc.) substitute the equivalent: real equations and their derivations, real datasheets and schematics with named ICs and part numbers, real measurement procedures or laboratory protocols, real specifications. The depth bar is identical — name *specifics* (the actual equation with constants, the actual IC and pin, the actual protocol field, the actual reagent and concentration), not generalities. See `depth-examples.md` Example 6 (PID tuning) for a worked non-CS example.
+
+See `depth-examples.md` for shallow-vs-deep examples across systems, networking, security, and a non-CS control-engineering example.
 
 ---
 
@@ -104,7 +107,7 @@ Length: 2–4 pages.
 
 ---
 
-## 05-code-examples.md
+## 05-code-examples.md (or 05-worked-examples.md, for non-code topics)
 
 **Purpose**: Working code the reader can compile and study. Not pseudo-code.
 
@@ -113,6 +116,8 @@ Length: 2–4 pages.
 2. **Production-grade implementation** — one level up. Adds the concurrency, the padding, the edge cases. Still short — aim for ~100 lines, not 500.
 3. **A tricky variant** — one variant an interviewer loves to ask about (e.g. *"make the SPSC ring buffer MPMC", "add async cancellation", "make it lock-free without CAS"*).
 4. **Annotated walkthrough** — for each block, comment the non-obvious lines. Why `memory_order_acquire` not `seq_cst`? Why `__builtin_expect`? Why `alignas(64)`?
+
+**For topics without code** (mathematical theory, hardware schematics, control systems, instrumentation, lab protocols, etc.), this file becomes "Worked examples": a complete worked derivation (math), a complete reference circuit with part numbers (hardware), a complete tuning procedure with named method and numbers (control), a complete measurement procedure with instruments and settings (instrumentation), a complete protocol exchange (networking). Same minimum-that-shows-the-mechanism principle, same <60-second review bar, same "tricky variant interviewers probe on" requirement. Name the file `05-worked-examples.md` if it would be misleading to call non-code content "code".
 
 **Code style** (language follows SKILL.md rubric):
 - Complete, compilable snippets (at least in isolation — includes, namespaces, no `// ...` ellipses in critical logic).
@@ -190,8 +195,9 @@ Length: 2–3 pages.
 1. **Closely related topics** — 4–8 topics that share concepts. For each: one-sentence "why it's related".
 2. **One level deeper on this topic** — papers, source trees, books, engineering blog posts. Specific (file names, chapter numbers).
 3. **Adjacent interview topics that often pair with this one** — interviewers love combination questions.
+4. **From the concept map: what you'd be missing if you only studied the named topic** — items pulled from the concept map's "Adjacent / underlying" bucket that didn't make the vital 20% but are essential context for true fluency. One-sentence "why it would bite you if you skipped it." This is the second half of the discovery payload (paired with 01-prerequisites.md section 4): together they tell the reader *what they didn't know they needed to learn*.
 
-Length: 1–2 pages. Short file.
+Length: 1–2 pages. Short file. Section 4 is required if the concept map listed any adjacent items — it's how the package fulfils its discovery promise.
 
 ---
 
